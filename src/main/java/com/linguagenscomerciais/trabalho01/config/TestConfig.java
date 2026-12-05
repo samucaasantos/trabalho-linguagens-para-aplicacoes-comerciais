@@ -4,7 +4,7 @@ import com.linguagenscomerciais.trabalho01.models.SupportTicket;
 import com.linguagenscomerciais.trabalho01.models.enums.Priority;
 import com.linguagenscomerciais.trabalho01.models.enums.Status;
 import com.linguagenscomerciais.trabalho01.repositories.SupportTicketRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -13,10 +13,10 @@ import java.util.Arrays;
 
 @Configuration
 @Profile("test")
+@RequiredArgsConstructor
 public class TestConfig implements CommandLineRunner {
 
-    @Autowired
-    private SupportTicketRepository supportTicketRepository;
+    private final SupportTicketRepository supportTicketRepository;
 
     @Override
     public void run(String... args) throws Exception {

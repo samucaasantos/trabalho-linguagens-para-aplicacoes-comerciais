@@ -5,16 +5,17 @@ import com.linguagenscomerciais.trabalho01.models.enums.Priority;
 import com.linguagenscomerciais.trabalho01.models.enums.Status;
 import com.linguagenscomerciais.trabalho01.repositories.SupportTicketRepository;
 import com.linguagenscomerciais.trabalho01.service.exceptions.ResourceNotFoundException;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 
 @Service
+@RequiredArgsConstructor
 public class SupportTicketService {
 
-    @Autowired
-    private SupportTicketRepository repository;
+    private final SupportTicketRepository repository;
 
     public List<SupportTicket> findAll() {
         return repository.findAll();
@@ -67,5 +68,30 @@ public class SupportTicketService {
         summary.put("total", total);
 
         return summary;
+    }
+
+    public SupportTicket update(Long id, SupportTicket supportTicket) {
+        try {
+            SupportTicket entity = repository.getReferenceById(id);
+            updateData(entity, supportTicket);
+            return repository.save(entity);
+        } catch (EntityNotFoundException e) {
+            throw new ResourceNotFoundException(id);
+        }
+    }
+
+    private void updateData(SupportTicket entity, SupportTicket supportTicket) {
+        entity.setTitle(supportTicket.getTitle());
+        entity.setRequester(supportTicket.getRequester());
+        entity.setDepartment(supportTicket.getDepartment());
+        entity.setPriority(supportTicket.getPriority());
+        entity.setStatus(supportTicket.getStatus());
+    }
+
+    public void delete(Long id) {
+        if (!repository.existsById(id)) {
+            throw new ResourceNotFoundException(id);
+        }
+        repository.deleteById(id);
     }
 }

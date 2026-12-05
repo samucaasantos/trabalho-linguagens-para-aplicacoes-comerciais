@@ -2,7 +2,7 @@ package com.linguagenscomerciais.trabalho01.controllers;
 
 import com.linguagenscomerciais.trabalho01.models.SupportTicket;
 import com.linguagenscomerciais.trabalho01.service.SupportTicketService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -13,10 +13,10 @@ import java.util.Map;
 
 @RestController
 @RequestMapping(value = "/chamados")
+@RequiredArgsConstructor
 public class SupportTicketController {
 
-    @Autowired
-    private SupportTicketService supportTicketService;
+    private final SupportTicketService supportTicketService;
 
     @GetMapping
     public ResponseEntity<List<SupportTicket>> findAll() {
@@ -39,33 +39,45 @@ public class SupportTicketController {
         return ResponseEntity.created(uri).body(supportTicket);
     }
 
-    @GetMapping("/setor")
+    @GetMapping(value = "/setor")
     public ResponseEntity<List<SupportTicket>> findByDepartment(@RequestParam("nome") String department) {
         List<SupportTicket> departmentTickets = supportTicketService.findByDepartment(department);
         return ResponseEntity.ok().body(departmentTickets);
     }
 
-    @GetMapping("/prioridade")
+    @GetMapping(value = "/prioridade")
     public ResponseEntity<List<SupportTicket>> findByPriority(@RequestParam("nivel") String level) {
         List<SupportTicket> priorityTickets = supportTicketService.findByPriority(level);
         return ResponseEntity.ok().body(priorityTickets);
     }
 
-    @GetMapping("/busca")
+    @GetMapping(value = "/busca")
     public ResponseEntity<List<SupportTicket>> findByTitle(@RequestParam("texto") String title) {
         List<SupportTicket> ticketTitles = supportTicketService.findByTitle(title);
         return ResponseEntity.ok().body(ticketTitles);
     }
 
-    @GetMapping("/criticos")
+    @GetMapping(value = "/criticos")
     public ResponseEntity<List<SupportTicket>> findCriticalTickets() {
         List<SupportTicket> criticalTickets = supportTicketService.findCriticalTickets();
         return ResponseEntity.ok().body(criticalTickets);
     }
 
-    @GetMapping("/resumo")
+    @GetMapping(value = "/resumo")
     public ResponseEntity<Map<String, Long>> getTicketsSummary() {
         Map<String, Long> summary = supportTicketService.getTicketsSummary();
         return ResponseEntity.ok().body(summary);
+    }
+
+    @PutMapping(value = "/{id}")
+    public ResponseEntity<SupportTicket> update(@PathVariable Long id, @RequestBody SupportTicket supportTicket) {
+        supportTicket = supportTicketService.update(id, supportTicket);
+        return ResponseEntity.ok().body(supportTicket);
+    }
+
+    @DeleteMapping(value = "/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        supportTicketService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }

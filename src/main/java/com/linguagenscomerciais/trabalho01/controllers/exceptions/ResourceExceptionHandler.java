@@ -4,10 +4,13 @@ import com.linguagenscomerciais.trabalho01.service.exceptions.ResourceNotFoundEx
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 import java.time.Instant;
+import java.util.Arrays;
 
 @ControllerAdvice
 public class ResourceExceptionHandler {
@@ -25,6 +28,23 @@ public class ResourceExceptionHandler {
         String error = "Argumento inválido";
         HttpStatus status = HttpStatus.BAD_REQUEST;
         StandardError standardError = new StandardError(Instant.now(), status.value(), error, e.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(status).body(standardError);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<StandardError> httpMessageNotReadable(HttpMessageNotReadableException e, HttpServletRequest request) {
+        String error = "Corpo da requisição inválido";
+        HttpStatus status = HttpStatus.BAD_REQUEST;
+        String message = "JSON malformado ou valor inválido no corpo da requisição";
+
+        if (e.getCause() instanceof InvalidFormatException invalidFormat
+                && invalidFormat.getTargetType() != null
+                && invalidFormat.getTargetType().isEnum()) {
+            String acceptedValues = Arrays.toString(invalidFormat.getTargetType().getEnumConstants());
+            message = "Valor inválido: '" + invalidFormat.getValue() + "'. Valores aceitos: " + acceptedValues;
+        }
+
+        StandardError standardError = new StandardError(Instant.now(), status.value(), error, message, request.getRequestURI());
         return ResponseEntity.status(status).body(standardError);
     }
 }
