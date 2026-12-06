@@ -1,6 +1,6 @@
 package com.linguagenscomerciais.trabalho01.controllers.exceptions;
 
-import com.linguagenscomerciais.trabalho01.service.exceptions.ResourceNotFoundException;
+import com.linguagenscomerciais.trabalho01.services.exceptions.ResourceNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

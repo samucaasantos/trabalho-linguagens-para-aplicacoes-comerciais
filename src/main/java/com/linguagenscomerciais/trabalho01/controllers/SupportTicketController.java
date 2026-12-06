@@ -1,7 +1,7 @@
 package com.linguagenscomerciais.trabalho01.controllers;
 
 import com.linguagenscomerciais.trabalho01.models.SupportTicket;
-import com.linguagenscomerciais.trabalho01.service.SupportTicketService;
+import com.linguagenscomerciais.trabalho01.services.SupportTicketService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
