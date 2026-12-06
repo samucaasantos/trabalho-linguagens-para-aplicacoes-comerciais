@@ -9,19 +9,19 @@ import jakarta.validation.constraints.NotNull;
 
 public record SupportTicketRequestDTO(
 
-        @NotBlank
+        @NotBlank (message = "O Título não pode estar em branco!")
         @JsonAlias({"titulo", "título"})
         String title,
 
-        @NotBlank
+        @NotBlank (message = "O solicitante não pode ser vazio!")
         @JsonAlias("solicitante")
         String requester,
 
-        @NotBlank
+        @NotBlank (message = "O departamento não pode estar em branco!")
         @JsonAlias({"setor", "departamento"})
         String department,
 
-        @NotNull
+        @NotNull (message = "A prioridade não pode ser nula!")
         @JsonAlias("prioridade")
         Priority priority,
 

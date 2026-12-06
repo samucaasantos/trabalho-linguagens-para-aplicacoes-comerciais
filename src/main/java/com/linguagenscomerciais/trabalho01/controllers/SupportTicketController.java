@@ -1,7 +1,9 @@
 package com.linguagenscomerciais.trabalho01.controllers;
 
-import com.linguagenscomerciais.trabalho01.models.SupportTicket;
+import com.linguagenscomerciais.trabalho01.dtos.SupportTicketRequestDTO;
+import com.linguagenscomerciais.trabalho01.dtos.SupportTicketResponseDTO;
 import com.linguagenscomerciais.trabalho01.services.SupportTicketService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,47 +21,47 @@ public class SupportTicketController {
     private final SupportTicketService supportTicketService;
 
     @GetMapping
-    public ResponseEntity<List<SupportTicket>> findAll() {
-        List<SupportTicket> tickets = supportTicketService.findAll();
+    public ResponseEntity<List<SupportTicketResponseDTO>> findAll() {
+        List<SupportTicketResponseDTO> tickets = supportTicketService.findAll();
         return ResponseEntity.ok().body(tickets);
     }
 
     @GetMapping(value = "/{id}")
-    public ResponseEntity<SupportTicket> findById(@PathVariable Long id) {
-        SupportTicket ticket = supportTicketService.findById(id);
+    public ResponseEntity<SupportTicketResponseDTO> findById(@PathVariable Long id) {
+        SupportTicketResponseDTO ticket = supportTicketService.findById(id);
         return ResponseEntity.ok().body(ticket);
 
     }
 
     @PostMapping
-    public ResponseEntity<SupportTicket> insert(@RequestBody SupportTicket supportTicket) {
-        supportTicket = supportTicketService.insert(supportTicket);
+    public ResponseEntity<SupportTicketResponseDTO> insert(@Valid @RequestBody SupportTicketRequestDTO request) {
+        SupportTicketResponseDTO supportTicket = supportTicketService.insert(request);
         URI uri = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
-                .buildAndExpand(supportTicket.getId()).toUri();
+                .buildAndExpand(supportTicket.id()).toUri();
         return ResponseEntity.created(uri).body(supportTicket);
     }
 
     @GetMapping(value = "/setor")
-    public ResponseEntity<List<SupportTicket>> findByDepartment(@RequestParam("nome") String department) {
-        List<SupportTicket> departmentTickets = supportTicketService.findByDepartment(department);
+    public ResponseEntity<List<SupportTicketResponseDTO>> findByDepartment(@RequestParam("nome") String department) {
+        List<SupportTicketResponseDTO> departmentTickets = supportTicketService.findByDepartment(department);
         return ResponseEntity.ok().body(departmentTickets);
     }
 
     @GetMapping(value = "/prioridade")
-    public ResponseEntity<List<SupportTicket>> findByPriority(@RequestParam("nivel") String level) {
-        List<SupportTicket> priorityTickets = supportTicketService.findByPriority(level);
+    public ResponseEntity<List<SupportTicketResponseDTO>> findByPriority(@RequestParam("nivel") String level) {
+        List<SupportTicketResponseDTO> priorityTickets = supportTicketService.findByPriority(level);
         return ResponseEntity.ok().body(priorityTickets);
     }
 
     @GetMapping(value = "/busca")
-    public ResponseEntity<List<SupportTicket>> findByTitle(@RequestParam("texto") String title) {
-        List<SupportTicket> ticketTitles = supportTicketService.findByTitle(title);
+    public ResponseEntity<List<SupportTicketResponseDTO>> findByTitle(@RequestParam("texto") String title) {
+        List<SupportTicketResponseDTO> ticketTitles = supportTicketService.findByTitle(title);
         return ResponseEntity.ok().body(ticketTitles);
     }
 
     @GetMapping(value = "/criticos")
-    public ResponseEntity<List<SupportTicket>> findCriticalTickets() {
-        List<SupportTicket> criticalTickets = supportTicketService.findCriticalTickets();
+    public ResponseEntity<List<SupportTicketResponseDTO>> findCriticalTickets() {
+        List<SupportTicketResponseDTO> criticalTickets = supportTicketService.findCriticalTickets();
         return ResponseEntity.ok().body(criticalTickets);
     }
 
@@ -70,8 +72,8 @@ public class SupportTicketController {
     }
 
     @PutMapping(value = "/{id}")
-    public ResponseEntity<SupportTicket> update(@PathVariable Long id, @RequestBody SupportTicket supportTicket) {
-        supportTicket = supportTicketService.update(id, supportTicket);
+    public ResponseEntity<SupportTicketResponseDTO> update(@PathVariable Long id, @Valid @RequestBody SupportTicketRequestDTO request) {
+        SupportTicketResponseDTO supportTicket = supportTicketService.update(id, request);
         return ResponseEntity.ok().body(supportTicket);
     }
 

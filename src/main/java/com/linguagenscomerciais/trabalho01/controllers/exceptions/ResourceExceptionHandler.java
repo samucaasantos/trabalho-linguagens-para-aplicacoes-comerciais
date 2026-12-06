@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import tools.jackson.databind.exc.InvalidFormatException;
@@ -46,5 +47,20 @@ public class ResourceExceptionHandler {
 
         StandardError standardError = new StandardError(Instant.now(), status.value(), error, message, request.getRequestURI());
         return ResponseEntity.status(status).body(standardError);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<StandardError> argumentNotValid(MethodArgumentNotValidException e, HttpServletRequest request) {
+        String error = "Argumento não válido";
+        HttpStatus status = HttpStatus.BAD_REQUEST;
+        String message = e.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(fe -> fe.getDefaultMessage() != null ? fe.getDefaultMessage() : "Campo inválido")
+                .orElseGet(() -> e.getBindingResult().getAllErrors().stream()
+                        .findFirst()
+                        .map(oe -> oe.getDefaultMessage() != null ? oe.getDefaultMessage() : "Dados de entrada inválidos")
+                        .orElse("Dados de entrada inválidos"));
+        StandardError err = new StandardError(Instant.now(), status.value(), error, message, request.getRequestURI());
+        return ResponseEntity.status(status).body(err);
     }
 }
