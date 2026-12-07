@@ -64,7 +64,7 @@ Os dados não persistem após o reinício porque a aplicação utiliza armazenam
 
 - A memória RAM é **volátil**: todos os dados existem apenas dentro do processo da JVM enquanto a aplicação está em execução.
 - Quando a aplicação é encerrada ou reiniciada, o espaço de memória alocado pelo processo Java é liberado pelo sistema operacional e toda a estrutura em memória é destruída.
-- Ao subir novamente a aplicação, o Hibernate recria a tabela do zero na memória e a classe de configuração `TestConfig` (que implementa `CommandLineRunner`) é executada automaticamente, reinserindo os **10 chamados fictícios iniciais**.
+- Ao subir novamente a aplicação, o Hibernate recria a tabela do zero na memória e a classe de configuração `DatabaseSeeder` (que implementa `CommandLineRunner`) é executada automaticamente, reinserindo os **10 chamados fictícios iniciais**.
 
 ---
 
@@ -136,7 +136,7 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
     }
   ]
   ```
-- **Explicação do resultado:** A requisição retorna status `200 OK` com a lista completa dos 10 chamados fictícios carregados inicialmente em memória pela classe `TestConfig`.
+- **Explicação do resultado:** A requisição retorna status `200 OK` com a lista completa dos 10 chamados fictícios carregados inicialmente em memória pela classe `DatabaseSeeder`.
 
 ![Teste 1 - GET /chamados](docs/screenshots/01-get-chamados.png)
 
