@@ -1,102 +1,131 @@
-# Sistema de Gerenciamento de Chamados de Suporte (API REST)
+# Sistema de Gerenciamento de Chamados de Suporte (API REST — Trabalho 02)
 
-API REST desenvolvida com **Java e Spring Boot** para o gerenciamento de chamados de suporte técnico interno (`SupportTicket`), contemplando cadastro, listagem, filtragem por setor e prioridade, busca textual por título, listagem de chamados críticos e resumo quantitativo por status.
+API REST desenvolvida com **Java 25, Spring Boot 4, Spring Data JPA e PostgreSQL** para o gerenciamento completo de chamados de suporte técnico interno (`SupportTicket`), evoluindo o **Trabalho 01** com persistência permanente em banco de dados PostgreSQL containerizado via Docker, operações completas de CRUD (`GET`, `POST`, `PUT`, `DELETE`), camada de **DTOs** com Java `record`, validação de dados de entrada e tratamento global de exceções.
 
 ---
 
 ## Sumário
 
 1. [Arquitetura e Fundamentos Teóricos](#1-arquitetura-e-fundamentos-teóricos)
-   - [Como o Spring Boot recebe e processa requisições HTTP](#11-como-o-spring-boot-recebe-e-processa-requisições-http)
-   - [Qual é a função do Controller na aplicação](#12-qual-é-a-função-do-controller-na-aplicação)
-   - [Como ocorre a conversão entre objetos Java e JSON](#13-como-ocorre-a-conversão-entre-objetos-java-e-json)
-   - [Por que os chamados cadastrados não permanecem armazenados após reiniciar a aplicação](#14-por-que-os-chamados-cadastrados-não-permanecem-armazenados-após-reiniciar-a-aplicação)
-2. [Modelo de Dados e Endpoints](#2-modelo-de-dados-e-endpoints)
-3. [Evidências de Testes no Postman](#3-evidências-de-testes-no-postman)
-4. [Como Executar o Projeto](#4-como-executar-o-projeto)
+   - [1.1. Alterações realizadas em relação ao Trabalho 01](#11-alterações-realizadas-em-relação-ao-trabalho-01)
+   - [1.2. Como o Spring Data JPA e o Repository substituíram o armazenamento em memória](#12-como-o-spring-data-jpa-e-o-repository-substituíram-o-armazenamento-em-memória)
+   - [1.3. Como funciona a persistência dos chamados no PostgreSQL](#13-como-funciona-a-persistência-dos-chamados-no-postgresql)
+   - [1.4. Qual é a diferença entre Entidade JPA e DTO](#14-qual-é-a-diferença-entre-entidade-jpa-e-dto)
+   - [1.5. Como funcionam as operações de atualização e exclusão](#15-como-funcionam-as-operações-de-atualização-e-exclusão)
+2. [Modelo de Dados, DTOs e Endpoints](#2-modelo-de-dados-dtos-e-endpoints)
+3. [Evidências de Testes no Postman e Persistência](#3-evidências-de-testes-no-postman-e-persistência)
+4. [Como Configurar e Executar a Aplicação e o Banco de Dados](#4-como-configurar-e-executar-a-aplicação-e-o-banco-de-dados)
 
 ---
 
 ## 1. Arquitetura e Fundamentos Teóricos
 
-### 1.1. Como o Spring Boot recebe e processa requisições HTTP
+### 1.1. Alterações realizadas em relação ao Trabalho 01
 
-Quando um cliente (como o Postman ou um navegador) envia uma requisição HTTP para a aplicação (por exemplo, `GET http://localhost:8080/chamados`), o processamento segue o fluxo abaixo:
+Em relação à primeira versão do projeto, foram aplicadas as seguintes evoluções arquiteturais e funcionais:
 
-1. **Servidor Web Embutido (Apache Tomcat):** O Spring Boot possui um servidor Tomcat embarcado que escuta na porta `8080`. Ele recebe os pacotes de rede e monta o objeto da requisição (`HttpServletRequest`).
-2. **Front Controller (`DispatcherServlet`):** O Tomcat entrega a requisição ao `DispatcherServlet` do Spring MVC, que atua como o coordenador central de todas as requisições HTTP.
-3. **Mapeamento de Rota (`HandlerMapping`):** O `DispatcherServlet` analisa a URL (`/chamados`, `/chamados/criticos`, etc.) e o verbo HTTP (`GET`, `POST`) para identificar qual método do `@RestController` é responsável por atendê-la.
-4. **Execução das Camadas (`Controller` -> `Service` -> `Repository`):**
-   - O **Controller** extrai os parâmetros da URL (`@PathVariable`, `@RequestParam`) ou o corpo da requisição (`@RequestBody`) e aciona o **Service**.
-   - O **Service** aplica as regras de negócio (como validar prioridades, definir `Status.ABERTO` como padrão e montar o resumo) e chama o **Repository**.
-   - O **Repository** executa a consulta no banco em memória H2 e devolve os objetos `SupportTicket`.
-5. **Tratamento de Exceções (`@ControllerAdvice`):** Caso ocorra algum erro de negócio (como `ResourceNotFoundException` ou `IllegalArgumentException`), o `ResourceExceptionHandler` intercepta a exceção e constrói uma resposta HTTP padronizada (`StandardError`) com o status adequado (`404 Not Found` ou `400 Bad Request`).
-6. **Retorno da Resposta (`HttpServletResponse`):** O `DispatcherServlet` converte o objeto de retorno do `ResponseEntity` para JSON e devolve ao cliente com o código de status HTTP (`200 OK`, `201 Created`, `400 Bad Request`, `404 Not Found`).
+- **Persistência permanente com PostgreSQL + Docker:** substituição do armazenamento volátil em memória (H2) pelo **PostgreSQL 17**, configurado com driver `org.postgresql:postgresql` no `pom.xml`, perfil `dev` em `application-dev.yaml` (usando variáveis de ambiente com valores padrão locais) e container gerenciado via `docker-compose.yaml` com volume persistente.
+- **CRUD completo:** manutenção dos **8 endpoints** originais do Trabalho 01 e implementação das novas operações **`PUT /chamados/{id}`** (atualização) e **`DELETE /chamados/{id}`** (exclusão).
+- **Camada de DTOs (`dtos`):** introdução de `SupportTicketRequestDTO` e `SupportTicketResponseDTO` implementados com `record` do Java, removendo anotações de JSON (`@JsonAlias`) da entidade JPA `SupportTicket` e desacoplando o `SupportTicketController` da camada de persistência.
+- **Validação de entrada (Bean Validation):** inclusão do `spring-boot-starter-validation` e uso de `@Valid`, `@NotBlank` e `@NotNull` com mensagens personalizadas em português no `SupportTicketRequestDTO`.
+- **Evolução do tratamento global de exceções (`ResourceExceptionHandler`):** além de `ResourceNotFoundException` (`404`) e `IllegalArgumentException` (`400`), foram adicionados handlers para `HttpMessageNotReadableException` (JSON malformado ou valores inválidos de enum, retornando `400`) e `MethodArgumentNotValidException` (falhas de validação de campos, retornando `400`).
+- **Carga inicial idempotente (`DatabaseSeeder`):** a antiga classe `TestConfig` (restrita ao perfil `test`) foi evoluída para `DatabaseSeeder`, que só insere os 10 chamados fictícios caso a tabela esteja vazia (`supportTicketRepository.count() == 0`), evitando duplicações ao reiniciar a aplicação.
+- **Refinamentos de boas práticas:** migração da injeção de dependências de atributos (`@Autowired`) para **injeção via construtor** (`@RequiredArgsConstructor` + `private final`), controle transacional com `@Transactional` / `@Transactional(readOnly = true)` e conversão de listas com Java Streams (`SupportTicketResponseDTO::fromEntity`).
 
 ---
 
-### 1.2. Qual é a função do Controller na aplicação
+### 1.2. Como o Spring Data JPA e o Repository substituíram o armazenamento em memória
 
-O **Controller** (`SupportTicketController`) é a **porta de entrada e saída HTTP** da aplicação (camada de apresentação REST). Suas responsabilidades principais são:
+Em aplicações sem banco de dados, os registros ficam armazenados em estruturas voláteis da JVM (como `List` ou `Map` em RAM ou bancos em memória como o H2), exigindo lógica manual de filtragem e perdendo todos os dados ao encerrar o processo.
 
-- **Expor e mapear os endpoints REST:** Definir os caminhos das rotas (`@RequestMapping("/chamados")`) e associar cada método a um verbo HTTP específico (`@GetMapping`, `@PostMapping`).
-- **Capturar dados da requisição:** Receber variáveis de caminho (`@PathVariable Long id`), parâmetros de consulta na URL (`@RequestParam("nome")`, `@RequestParam("nivel")`, `@RequestParam("texto")`) e o corpo JSON (`@RequestBody SupportTicket`).
-- **Delegar o processamento à camada de serviço:** O Controller não contém consultas de banco nem lógica de negócio complexa; ele repassa a chamada para o `SupportTicketService`.
-- **Construir a resposta HTTP (`ResponseEntity`):** Definir o código de status HTTP apropriado para cada operação (ex.: `ResponseEntity.ok()` para `200 OK` nas consultas e `ResponseEntity.created(uri)` para `201 Created` no cadastro via `POST`, incluindo o cabeçalho `Location`).
+Com o **Spring Data JPA**, a interface `SupportTicketRepository` estende `JpaRepository<SupportTicket, Long>`:
 
----
-
-### 1.3. Como ocorre a conversão entre objetos Java e JSON
-
-No Spring Boot Web, a conversão automática entre objetos Java e JSON é realizada pela biblioteca **Jackson** (`FasterXML Jackson`), através do componente `MappingJackson2HttpMessageConverter`:
-
-- **Serialização (Objeto Java $\rightarrow$ JSON na Resposta):**
-  Quando um método de um `@RestController` retorna um `SupportTicket`, uma `List<SupportTicket>` ou um `Map<String, Long>`, o Jackson inspeciona os métodos *getters* da classe (`getId()`, `getTitle()`, `getRequester()`, etc., gerados pelo Lombok `@Getter`) e transforma cada atributo em um par `"chave": valor` no formato JSON.
-- **Desserialização (JSON na Requisição $\rightarrow$ Objeto Java):**
-  Quando o cliente envia um JSON em uma requisição `POST /chamados`, a anotação `@RequestBody` instrui o Jackson a instanciar um objeto `SupportTicket` usando seu construtor vazio e preencher seus atributos por meio dos métodos *setters* (`@Setter`).
-  - Além disso, o uso da anotação `@JsonAlias` na classe `SupportTicket` permite que o Jackson reconheça tanto chaves em inglês (`title`, `requester`, `department`, `priority`, `status`) quanto em português (`título`, `solicitante`, `setor`, `prioridade`, `estado`) durante a desserialização.
+- **CRUD automático sem SQL manual:** o Spring gera em tempo de execução toda a implementação padrão de acesso a dados (`findAll`, `findById`, `save`, `getReferenceById`, `existsById`, `deleteById`, `count`), delegando ao **Hibernate** a tradução das operações para comandos SQL executados no banco de dados.
+- **Consultas derivadas (*Derived Queries*):** todos os filtros e buscas da API passaram a ser executados diretamente no banco via métodos declarativos no repositório, sem percorrer listas em memória:
+  - `findByDepartmentIgnoreCase(String department)`
+  - `findByPriority(Priority priority)`
+  - `findByTitleContainingIgnoreCase(String title)`
+  - `findByPriorityAndStatusNot(Priority priority, Status status)`
+  - `countByStatus(Status status)`
 
 ---
 
-### 1.4. Por que os chamados cadastrados não permanecem armazenados após reiniciar a aplicação
+### 1.3. Como funciona a persistência dos chamados no PostgreSQL
 
-Os dados não persistem após o reinício porque a aplicação utiliza armazenamento **em memória RAM** (configurado com o banco em memória **H2 Database** na URL `jdbc:h2:mem:testdb` no arquivo `application-test.yaml`).
+A persistência permanente funciona através da integração de quatro camadas do projeto:
 
-- A memória RAM é **volátil**: todos os dados existem apenas dentro do processo da JVM enquanto a aplicação está em execução.
-- Quando a aplicação é encerrada ou reiniciada, o espaço de memória alocado pelo processo Java é liberado pelo sistema operacional e toda a estrutura em memória é destruída.
-- Ao subir novamente a aplicação, o Hibernate recria a tabela do zero na memória e a classe de configuração `DatabaseSeeder` (que implementa `CommandLineRunner`) é executada automaticamente, reinserindo os **10 chamados fictícios iniciais**.
+1. **Mapeamento Objeto-Relacional (ORM):** a classe `SupportTicket` é anotada com `@Entity` e `@Table(name = "support_tickets")`. O identificador utiliza `@Id` e `@GeneratedValue(strategy = GenerationType.IDENTITY)` (geração automática de chaves no PostgreSQL), e os enums `Priority` e `Status` são persistidos de forma legível como texto via `@Enumerated(EnumType.STRING)`.
+2. **Conexão JDBC e Pool de Conexões:** o driver `org.postgresql.Driver` conecta a aplicação ao banco configurado em `application-prod.yaml` (`jdbc:postgresql://localhost:5433/postgres` por padrão, sobrescrevível pelas variáveis de ambiente `DB_URL`, `DB_USER` e `DB_PASSWORD`), utilizando o pool **HikariCP**.
+3. **Preservação de Schema e Dados (`ddl-auto: update`):** o Hibernate cria e sincroniza a tabela `support_tickets` automaticamente sem apagar os dados existentes quando a aplicação é reiniciada. Em conjunto, o `DatabaseSeeder` verifica `count() == 0` antes de popular os 10 chamados iniciais, preservando novos cadastros e alterações entre reinícios.
+4. **Volume Persistente no Docker:** no `docker-compose.yaml`, o container `postgres:17-alpine` monta o volume nomeado `postgres_data` em `/var/lib/postgresql/data`. Assim, os arquivos físicos do PostgreSQL ficam gravados em disco fora do container — mesmo que a aplicação Spring Boot seja reiniciada ou o container seja parado/recriado (`docker compose down` + `docker compose up -d`), os chamados cadastrados permanecem intactos.
 
 ---
 
-## 2. Modelo de Dados e Endpoints
+### 1.4. Qual é a diferença entre Entidade JPA e DTO
 
-### Entidade `SupportTicket`
-| Atributo | Tipo | Aliases JSON (`@JsonAlias`) | Valores Permitidos |
-| :--- | :--- | :--- | :--- |
-| `id` | `Long` | - | Gerado automaticamente |
-| `title` | `String` | `titulo`, `título` | Texto livre |
-| `requester` | `String` | `solicitante` | Texto livre |
-| `department` | `String` | `setor`, `departamento` | Texto livre (ex: `Financeiro`, `RH`, `TI`, `Comercial`, `Logística`) |
-| `priority` | `Priority` (Enum) | `prioridade` | `BAIXA`, `MEDIA`, `ALTA` |
-| `status` | `Status` (Enum) | `estado` | `ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO` |
+Embora ambos representem informações de um chamado, **Entidade JPA** e **DTO (Data Transfer Object)** possuem responsabilidades distintas:
+
+| Característica | Entidade JPA (`SupportTicket`) | DTO (`SupportTicketRequestDTO` / `SupportTicketResponseDTO`) |
+| :--- | :--- | :--- |
+| **Responsabilidade** | Representar a tabela `support_tickets` e o estado persistido no banco de dados | Definir o contrato JSON de entrada e saída da API REST |
+| **Camadas onde trafega** | `Repository` e `Service` | `Controller` e `Service` |
+| **Estrutura em Java** | Classe mutável com anotações JPA (`@Entity`, `@Table`, `@Id`, `@Enumerated`) | `record` imutável do Java com anotações de validação (`@NotBlank`, `@NotNull`) e JSON (`@JsonAlias`) |
+| **Controle do `id`** | Possui `@Id` gerenciado pelo banco | Ausente no `SupportTicketRequestDTO` (impedindo o cliente de forjar o ID) e presente no `SupportTicketResponseDTO` |
+
+Com essa separação, o `SupportTicketController` nunca importa nem expõe a entidade `SupportTicket`. A tradução ocorre na camada de serviço (`SupportTicketService`) por meio de `request.toEntity()` na entrada e `SupportTicketResponseDTO.fromEntity(entity)` na saída.
+
+---
+
+### 1.5. Como funcionam as operações de atualização e exclusão
+
+#### Atualização (`PUT /chamados/{id}`)
+1. O `SupportTicketController` recebe o `id` pela URL (`@PathVariable Long id`) e o payload validado pelo Bean Validation (`@Valid @RequestBody SupportTicketRequestDTO request`).
+2. No `SupportTicketService.update` (anotado com `@Transactional`), o método obtém a referência do registro existente via `repository.getReferenceById(id)`.
+3. O método auxiliar `updateData(entity, request)` altera os campos do objeto gerenciado pelo Hibernate (`title`, `requester`, `department`, `priority` e `status`) e executa `repository.save(entity)`, realizando um `UPDATE` sobre o mesmo registro sem criar duplicatas.
+4. O serviço converte o resultado para `SupportTicketResponseDTO` e o controller retorna **`200 OK`**.
+5. Caso o `id` não exista no banco, a `EntityNotFoundException` é capturada e traduzida para `ResourceNotFoundException`, resultando em **`404 Not Found`** via `ResourceExceptionHandler`.
+
+#### Exclusão (`DELETE /chamados/{id}`)
+1. O `SupportTicketController` recebe o `id` pela URL (`@PathVariable Long id`) e delega ao `SupportTicketService.delete`.
+2. No serviço (anotado com `@Transactional`), o código valida previamente se o chamado existe com `repository.existsById(id)` — prática essencial no Spring Data JPA moderno, em que `deleteById` não lança exceção para IDs inexistentes.
+3. Se o registro não existir, é lançada `ResourceNotFoundException`, devolvendo **`404 Not Found`**.
+4. Se existir, `repository.deleteById(id)` remove definitivamente a linha no PostgreSQL e o controller retorna **`204 No Content`** (sem corpo de resposta).
+
+---
+
+## 2. Modelo de Dados, DTOs e Endpoints
+
+### Contrato JSON (`SupportTicketRequestDTO` e `SupportTicketResponseDTO`)
+
+| Campo JSON | Tipo | Aliases na entrada (`@JsonAlias`) | Validação (`RequestDTO`) | Valores Permitidos |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `Long` | *(somente resposta)* | - | Gerado automaticamente pelo PostgreSQL |
+| `title` | `String` | `titulo`, `título` | `@NotBlank` | Texto não vazio |
+| `requester` | `String` | `solicitante` | `@NotBlank` | Texto não vazio |
+| `department` | `String` | `setor`, `departamento` | `@NotBlank` | Texto não vazio (ex.: `Financeiro`, `RH`, `TI`, `Comercial`, `Logística`) |
+| `priority` | `Priority` (Enum) | `prioridade` | `@NotNull` | `BAIXA`, `MEDIA`, `ALTA` |
+| `status` | `Status` (Enum) | `estado` | Opcional no `POST` (padrão: `ABERTO`) | `ABERTO`, `EM_ANDAMENTO`, `RESOLVIDO` |
 
 ### Resumo dos Endpoints
-| Método | Endpoint | Descrição |
-| :--- | :--- | :--- |
-| `GET` | `/chamados` | Lista todos os chamados cadastrados |
-| `GET` | `/chamados/{id}` | Consulta um chamado específico pelo seu ID |
-| `GET` | `/chamados/setor?nome={setor}` | Filtra chamados por setor (case-insensitive) |
-| `GET` | `/chamados/prioridade?nivel={nivel}` | Filtra chamados por prioridade (case-insensitive) |
-| `GET` | `/chamados/busca?texto={texto}` | Busca chamados cujo título contenha o texto informado (case-insensitive) |
-| `GET` | `/chamados/criticos` | Lista chamados de prioridade `ALTA` que ainda não estão `RESOLVIDO` |
-| `GET` | `/chamados/resumo` | Retorna a contagem de chamados por status e o total geral |
-| `POST` | `/chamados` | Cadastra um novo chamado e retorna `201 Created` |
+
+| Método | Endpoint | Descrição | Códigos HTTP |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/chamados` | Lista todos os chamados cadastrados | `200 OK` |
+| `GET` | `/chamados/{id}` | Consulta um chamado específico pelo ID | `200 OK`, `404 Not Found` |
+| `GET` | `/chamados/setor?nome={setor}` | Filtra chamados por setor (*case-insensitive*) | `200 OK` |
+| `GET` | `/chamados/prioridade?nivel={nivel}` | Filtra chamados por prioridade (*case-insensitive*) | `200 OK`, `400 Bad Request` |
+| `GET` | `/chamados/busca?texto={texto}` | Busca chamados cujo título contenha o texto (*case-insensitive*) | `200 OK` |
+| `GET` | `/chamados/criticos` | Lista chamados com prioridade `ALTA` e status diferente de `RESOLVIDO` | `200 OK` |
+| `GET` | `/chamados/resumo` | Retorna a contagem de chamados por status e o total geral | `200 OK` |
+| `POST` | `/chamados` | Cadastra um novo chamado no PostgreSQL | `201 Created`, `400 Bad Request` |
+| `PUT` | `/chamados/{id}` | Atualiza os dados de um chamado existente | `200 OK`, `400 Bad Request`, `404 Not Found` |
+| `DELETE` | `/chamados/{id}` | Remove um chamado do banco de dados | `204 No Content`, `404 Not Found` |
 
 ---
 
-## 3. Evidências de Testes no Postman
+## 3. Evidências de Testes no Postman e Persistência
 
-Abaixo estão documentados todos os testes realizados no Postman validando os requisitos funcionais e as regras de negócio da API.
+Abaixo estão documentadas as evidências executadas contra o banco **PostgreSQL** em Docker, contemplando todas as operações CRUD, filtros, cenários de erro (`400` e `404`) e a comprovação de persistência após reinício da aplicação.
 
 ---
 
@@ -106,97 +135,97 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
   ```http
   GET http://localhost:8080/chamados
   ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta (JSON - trecho):**
+- **Código HTTP:** `200 OK`
+- **Resposta JSON (trecho exibido):**
   ```json
   [
     {
-      "id": 1,
-      "title": "Impressora não imprime boletos",
-      "requester": "Carlos Silva",
+      "id": 8,
+      "title": "Sistema ERP travando na emissão de nota",
+      "requester": "Lucas Martins",
       "department": "Financeiro",
       "priority": "ALTA",
-      "status": "ABERTO"
-    },
-    {
-      "id": 2,
-      "title": "Erro ao fechar folha de pagamento",
-      "requester": "Ana Souza",
-      "department": "RH",
-      "priority": "ALTA",
-      "status": "EM_ANDAMENTO"
-    },
-    {
-      "id": 3,
-      "title": "Troca de mouse com defeito",
-      "requester": "Marcos Oliveira",
-      "department": "Comercial",
-      "priority": "BAIXA",
       "status": "RESOLVIDO"
+    },
+    {
+      "id": 9,
+      "title": "Atualização de antivírus nas máquinas",
+      "requester": "Diego Rocha",
+      "department": "TI",
+      "priority": "MEDIA",
+      "status": "RESOLVIDO"
+    },
+    {
+      "id": 10,
+      "title": "Configuração de VPN para acesso remoto",
+      "requester": "Camila Ferreira",
+      "department": "Comercial",
+      "priority": "MEDIA",
+      "status": "EM_ANDAMENTO"
     }
   ]
   ```
-- **Explicação do resultado:** A requisição retorna status `200 OK` com a lista completa dos 10 chamados fictícios carregados inicialmente em memória pela classe `DatabaseSeeder`.
+- **Explicação:** Consulta todos os chamados persistidos na tabela `support_tickets` do PostgreSQL via `SupportTicketRepository.findAll()`, convertidos para `SupportTicketResponseDTO`, confirmando os 10 chamados fictícios cadastrados pelo `DatabaseSeeder`.
 
 ![Teste 1 - GET /chamados](docs/screenshots/01-get-chamados.png)
 
 ---
 
-### Teste 2: Consultar chamado por ID existente (`GET /chamados/7`)
+### Teste 2: Consultar chamado por ID existente (`GET /chamados/3`)
 
 - **Requisição:**
   ```http
-  GET http://localhost:8080/chamados/7
+  GET http://localhost:8080/chamados/3
   ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta (JSON):**
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
   ```json
   {
-    "id": 7,
-    "title": "Criação de e-mail para novo colaborador",
-    "requester": "Patrícia Gomes",
-    "department": "RH",
+    "id": 3,
+    "title": "Troca de mouse com defeito",
+    "requester": "Marcos Oliveira",
+    "department": "Comercial",
     "priority": "BAIXA",
-    "status": "ABERTO"
+    "status": "RESOLVIDO"
   }
   ```
-- **Explicação do resultado:** O parâmetro de rota `{id}` (`7`) é capturado via `@PathVariable`, localizado na base em memória e retornado individualmente com status `200 OK`.
+- **Explicação:** Localiza o chamado de ID `3` no PostgreSQL via `findById(3L)` e retorna o `SupportTicketResponseDTO` correspondente com status `200 OK`.
 
-![Teste 2 - GET /chamados/7](docs/screenshots/02-get-chamado-id-7.png)
+![Teste 2 - GET /chamados/3](docs/screenshots/02-get-chamado-id-3.png)
 
 ---
 
-### Teste 3: Consultar chamado por ID inexistente (`GET /chamados/11`)
+### Teste 3: Consultar chamado por ID inexistente (`GET /chamados/14`)
 
 - **Requisição:**
   ```http
-  GET http://localhost:8080/chamados/11
+  GET http://localhost:8080/chamados/14
   ```
-- **Resposta HTTP:** `404 Not Found`
-- **Corpo da Resposta (JSON):**
+- **Código HTTP:** `404 Not Found`
+- **Resposta JSON:**
   ```json
   {
-    "timestamp": "2026-11-06T01:12:09Z",
+    "timestamp": "2026-12-07T17:10:44Z",
     "status": 404,
     "error": "Recurso não encontrado",
-    "message": "Id 11 não encontrado",
-    "path": "/chamados/11"
+    "message": "Id 14 não encontrado",
+    "path": "/chamados/14"
   }
   ```
-- **Explicação do resultado:** Quando o ID informado não existe, o `SupportTicketService` lança `ResourceNotFoundException`, que é interceptada pelo `ResourceExceptionHandler` (`@ControllerAdvice`), retornando um JSON padronizado com status `404 Not Found`.
+- **Explicação:** Ao buscar um ID inexistente (`14`), o serviço lança `ResourceNotFoundException`, capturada pelo `ResourceExceptionHandler`, devolvendo `404 Not Found` no formato `StandardError`.
 
-![Teste 3 - GET /chamados/11 (404 Not Found)](docs/screenshots/03-get-chamado-id-11-404.png)
+![Teste 3 - GET /chamados/14 (404 Not Found)](docs/screenshots/03-get-chamado-id-14-404.png)
 
 ---
 
-### Teste 4: Filtrar por setor em letras minúsculas (`GET /chamados/setor?nome=financeiro`)
+### Teste 4: Filtrar por setor (`GET /chamados/setor?nome=financeiro`)
 
 - **Requisição:**
   ```http
   GET http://localhost:8080/chamados/setor?nome=financeiro
   ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta (JSON):**
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
   ```json
   [
     {
@@ -225,102 +254,46 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
     }
   ]
   ```
-- **Explicação do resultado:** Filtra os chamados pertencentes ao setor `"Financeiro"` mesmo tendo recebido o parâmetro `nome=financeiro` todo em minúsculas.
+- **Explicação:** Executa a consulta derivada `findByDepartmentIgnoreCase("financeiro")` diretamente no banco, retornando os três chamados do setor `Financeiro` independentemente de maiúsculas/minúsculas.
 
-![Teste 4 - GET /chamados/setor?nome=financeiro](docs/screenshots/04-get-setor-financeiro-min.png)
-
----
-
-### Teste 5: Filtrar por setor em letras maiúsculas e mistas (`IgnoreCase`)
-
-- **Requisições:**
-  ```http
-  GET http://localhost:8080/chamados/setor?nome=FINANCEIRO
-  GET http://localhost:8080/chamados/setor?nome=fInAnCeIRo
-  ```
-- **Resposta HTTP:** `200 OK`
-- **Explicação do resultado:** Comprova a regra de negócio de que as buscas textuais **não diferenciam maiúsculas de minúsculas** (`findByDepartmentIgnoreCase`), retornando exatamente os mesmos chamados do setor Financeiro independentemente da grafia.
-
-![Teste 5A - GET /chamados/setor?nome=FINANCEIRO](docs/screenshots/05-get-setor-financeiro-mai.png)
-
-![Teste 5B - GET /chamados/setor?nome=fInAnCeIRo](docs/screenshots/06-get-setor-financeiro-misto.png)
+![Teste 4 - GET /chamados/setor?nome=financeiro](docs/screenshots/04-get-setor-financeiro.png)
 
 ---
 
-### Teste 6: Filtrar por prioridade (`ALTA`, `BAIXA` e `MEDIA`)
-
-- **Requisições:**
-  ```http
-  GET http://localhost:8080/chamados/prioridade?nivel=alta
-  GET http://localhost:8080/chamados/prioridade?nivel=baixa
-  GET http://localhost:8080/chamados/prioridade?nivel=media
-  ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta para `nivel=baixa` (JSON):**
-  ```json
-  [
-    {
-      "id": 3,
-      "title": "Troca de mouse com defeito",
-      "requester": "Marcos Oliveira",
-      "department": "Comercial",
-      "priority": "BAIXA",
-      "status": "RESOLVIDO"
-    },
-    {
-      "id": 7,
-      "title": "Criação de e-mail para novo colaborador",
-      "requester": "Patrícia Gomes",
-      "department": "RH",
-      "priority": "BAIXA",
-      "status": "ABERTO"
-    }
-  ]
-  ```
-- **Explicação do resultado:** O parâmetro `nivel` recebido via `@RequestParam("nivel")` é convertido para maiúsculas (`level.toUpperCase()`) no Service e transformado no enum `Priority` correspondente, retornando apenas os chamados daquela prioridade.
-
-![Teste 6A - Prioridade Alta](docs/screenshots/07-get-prioridade-alta.png)
-
-![Teste 6B - Prioridade Baixa](docs/screenshots/08-get-prioridade-baixa.png)
-
-![Teste 6C - Prioridade Média](docs/screenshots/09-get-prioridade-media.png)
-
----
-
-### Teste 7: Filtrar por prioridade inválida (`GET /chamados/prioridade?nivel=mediana`)
+### Teste 5: Filtrar por prioridade válida (`GET /chamados/prioridade?nivel=alta`)
 
 - **Requisição:**
   ```http
-  GET http://localhost:8080/chamados/prioridade?nivel=mediana
+  GET http://localhost:8080/chamados/prioridade?nivel=alta
   ```
-- **Resposta HTTP:** `400 Bad Request`
-- **Corpo da Resposta (JSON):**
-  ```json
-  {
-    "timestamp": "2026-11-06T01:19:59Z",
-    "status": 400,
-    "error": "Argumento inválido",
-    "message": "Prioridade inválida: mediana",
-    "path": "/chamados/prioridade"
-  }
-  ```
-- **Explicação do resultado:** Ao informar um nível de prioridade que não existe no enum `Priority` (`mediana`), o Service lança `IllegalArgumentException` e o `ResourceExceptionHandler` responde com status `400 Bad Request` detalhando o erro.
-
-![Teste 7 - Prioridade Inválida (400 Bad Request)](docs/screenshots/10-get-prioridade-invalida-400.png)
-
----
-
-### Teste 8: Buscar pelo título (`GET /chamados/busca?texto=...`)
-
-- **Requisições:**
-  ```http
-  GET http://localhost:8080/chamados/busca?texto=sistema
-  GET http://localhost:8080/chamados/busca?texto=com
-  ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta para `texto=sistema` (JSON):**
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
   ```json
   [
+    {
+      "id": 1,
+      "title": "Impressora não imprime boletos",
+      "requester": "Carlos Silva",
+      "department": "Financeiro",
+      "priority": "ALTA",
+      "status": "ABERTO"
+    },
+    {
+      "id": 2,
+      "title": "Erro ao fechar folha de pagamento",
+      "requester": "Ana Souza",
+      "department": "RH",
+      "priority": "ALTA",
+      "status": "EM_ANDAMENTO"
+    },
+    {
+      "id": 4,
+      "title": "Queda de conexão com o servidor principal",
+      "requester": "Roberto Lima",
+      "department": "TI",
+      "priority": "ALTA",
+      "status": "ABERTO"
+    },
     {
       "id": 8,
       "title": "Sistema ERP travando na emissão de nota",
@@ -331,22 +304,77 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
     }
   ]
   ```
-- **Explicação do resultado:** Utiliza `findByTitleContainingIgnoreCase` para realizar busca parcial (substring) no título sem diferenciar maiúsculas de minúsculas. Na busca por `sistema`, encontra `"Sistema ERP..."`; na busca por `com`, retorna todos os chamados cujo título contém a sequência `"com"`.
+- **Explicação:** Converte o parâmetro `nivel=alta` para o enum `Priority.ALTA` e consulta `findByPriority(Priority.ALTA)`, retornando todos os chamados de prioridade alta.
 
-![Teste 8A - Busca por texto=sistema](docs/screenshots/11-get-busca-sistema.png)
-
-![Teste 8B - Busca por texto=com](docs/screenshots/12-get-busca-com.png)
+![Teste 5 - GET /chamados/prioridade?nivel=alta](docs/screenshots/05-get-prioridade-alta.png)
 
 ---
 
-### Teste 9: Listar chamados críticos (`GET /chamados/criticos`)
+### Teste 6: Filtrar por prioridade inválida (`GET /chamados/prioridade?nivel=baixissima`)
+
+- **Requisição:**
+  ```http
+  GET http://localhost:8080/chamados/prioridade?nivel=baixissima
+  ```
+- **Código HTTP:** `400 Bad Request`
+- **Resposta JSON:**
+  ```json
+  {
+    "timestamp": "2026-12-07T17:15:34Z",
+    "status": 400,
+    "error": "Argumento inválido",
+    "message": "Prioridade inválida: baixissima",
+    "path": "/chamados/prioridade"
+  }
+  ```
+- **Explicação:** Quando o valor informado não corresponde a nenhuma constante do enum `Priority`, o serviço lança `IllegalArgumentException` e a API devolve `400 Bad Request` com mensagem clara.
+
+![Teste 6 - GET /chamados/prioridade?nivel=baixissima (400 Bad Request)](docs/screenshots/06-get-prioridade-invalida-400.png)
+
+---
+
+### Teste 7: Buscar pelo título (`GET /chamados/busca?texto=impressora`)
+
+- **Requisição:**
+  ```http
+  GET http://localhost:8080/chamados/busca?texto=impressora
+  ```
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
+  ```json
+  [
+    {
+      "id": 1,
+      "title": "Impressora não imprime boletos",
+      "requester": "Carlos Silva",
+      "department": "Financeiro",
+      "priority": "ALTA",
+      "status": "ABERTO"
+    },
+    {
+      "id": 6,
+      "title": "Impressora sem toner no andar térreo",
+      "requester": "Juliana Mendes",
+      "department": "Logística",
+      "priority": "MEDIA",
+      "status": "ABERTO"
+    }
+  ]
+  ```
+- **Explicação:** Utiliza `findByTitleContainingIgnoreCase("impressora")` para retornar todos os chamados cujo título contém a palavra pesquisada.
+
+![Teste 7 - GET /chamados/busca?texto=impressora](docs/screenshots/07-get-busca-impressora.png)
+
+---
+
+### Teste 8: Listar chamados críticos (`GET /chamados/criticos`)
 
 - **Requisição:**
   ```http
   GET http://localhost:8080/chamados/criticos
   ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta (JSON):**
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
   ```json
   [
     {
@@ -375,20 +403,20 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
     }
   ]
   ```
-- **Explicação do resultado:** Combina **prioridade** e **status** através do método `findByPriorityAndStatusNot(Priority.ALTA, Status.RESOLVIDO)`. Note que o chamado de ID `8` (que também tem prioridade `ALTA`, mas já está `RESOLVIDO`) foi corretamente excluído do resultado.
+- **Explicação:** Consulta `findByPriorityAndStatusNot(Priority.ALTA, Status.RESOLVIDO)`, retornando apenas chamados críticos ainda pendentes (excluindo o chamado de ID `8`, que já está `RESOLVIDO`).
 
-![Teste 9 - GET /chamados/criticos](docs/screenshots/13-get-criticos.png)
+![Teste 8 - GET /chamados/criticos](docs/screenshots/08-get-criticos.png)
 
 ---
 
-### Teste 10: Retornar a quantidade de chamados por status (`GET /chamados/resumo`)
+### Teste 9: Resumo quantitativo por status (`GET /chamados/resumo`)
 
 - **Requisição:**
   ```http
   GET http://localhost:8080/chamados/resumo
   ```
-- **Resposta HTTP:** `200 OK`
-- **Corpo da Resposta (JSON):**
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
   ```json
   {
     "abertos": 4,
@@ -397,15 +425,14 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
     "total": 10
   }
   ```
-- **Explicação do resultado:** Contabiliza os chamados por cada estado (`Status.ABERTO`, `Status.EM_ANDAMENTO`, `Status.RESOLVIDO`) e o total geral (`repository.count()`), retornando um objeto JSON estruturado na ordem definida pelo `LinkedHashMap`.
+- **Explicação:** Contabiliza diretamente no PostgreSQL via `countByStatus(...)` e `count()`, preservando a ordem das chaves com `LinkedHashMap`.
 
-![Teste 10 - GET /chamados/resumo](docs/screenshots/14-get-resumo.png)
+![Teste 9 - GET /chamados/resumo](docs/screenshots/09-get-resumo.png)
 
 ---
 
-### Teste 11: Cadastrar um novo chamado via `POST /chamados` (JSON em Inglês e Português)
+### Teste 10: Cadastrar um novo chamado (`POST /chamados`)
 
-#### 11.1. Cadastro enviando chaves em inglês
 - **Requisição:**
   ```http
   POST http://localhost:8080/chamados
@@ -413,78 +440,239 @@ Abaixo estão documentados todos os testes realizados no Postman validando os re
   ```
   ```json
   {
-    "title": "Roteador com mau funcionamento",
-    "requester": "Samuel de Almeida",
-    "department": "financeiro",
-    "priority": "MEDIA",
-    "status": "EM_ANDAMENTO"
-  }
-  ```
-- **Resposta HTTP:** `201 Created`
-- **Corpo da Resposta (JSON):**
-  ```json
-  {
-    "id": 12,
-    "title": "Roteador com mau funcionamento",
-    "requester": "Samuel de Almeida",
-    "department": "financeiro",
-    "priority": "MEDIA",
-    "status": "EM_ANDAMENTO"
-  }
-  ```
-
-![Teste 11A - POST /chamados (Inglês)](docs/screenshots/15-post-chamado-en.png)
-
-#### 11.2. Cadastro enviando chaves em português (via `@JsonAlias`)
-- **Requisição:**
-  ```http
-  POST http://localhost:8080/chamados
-  Content-Type: application/json
-  ```
-  ```json
-  {
-    "título": "Computador com malware",
-    "solicitante": "Maria Brown",
+    "título": "Ramal do RH não funciona",
+    "solicitante": "Samuel da Costa",
     "setor": "RH",
-    "prioridade": "ALTA",
+    "prioridade": "MEDIA",
     "estado": "RESOLVIDO"
   }
   ```
-- **Resposta HTTP:** `201 Created`
-- **Corpo da Resposta (JSON):**
+- **Código HTTP:** `201 Created`
+- **Resposta JSON:**
   ```json
   {
-    "id": 15,
-    "title": "Computador com malware",
-    "requester": "Maria Brown",
+    "id": 11,
+    "title": "Ramal do RH não funciona",
+    "requester": "Samuel da Costa",
     "department": "RH",
-    "priority": "ALTA",
+    "priority": "MEDIA",
     "status": "RESOLVIDO"
   }
   ```
-- **Explicação do resultado:** Em ambos os testes, o endpoint `POST /chamados` recebe o corpo JSON, gera automaticamente um identificador único (`id`), persiste o chamado em memória e retorna o código HTTP **`201 Created`** juntamente com o cabeçalho `Location` e o objeto criado.
+- **Explicação:** Recebe o payload em português via `@JsonAlias` no `SupportTicketRequestDTO`, valida os campos com `@Valid`, persiste o novo chamado no PostgreSQL gerando o `id: 11` e retorna `201 Created` com cabeçalho `Location` e o `SupportTicketResponseDTO`.
 
-![Teste 11B - POST /chamados (Português)](docs/screenshots/16-post-chamado-pt.png)
+![Teste 10 - POST /chamados (201 Created)](docs/screenshots/10-post-chamado-201.png)
 
 ---
 
-## 4. Como Executar o Projeto
+### Teste 11: Validação de cadastro com campo obrigatório nulo (`POST /chamados`)
+
+- **Requisição:**
+  ```http
+  POST http://localhost:8080/chamados
+  Content-Type: application/json
+  ```
+  ```json
+  {
+    "título": "Ramal do RH não funciona",
+    "solicitante": "Samuel da Costa",
+    "setor": "RH",
+    "prioridade": null,
+    "estado": "RESOLVIDO"
+  }
+  ```
+- **Código HTTP:** `400 Bad Request`
+- **Resposta JSON:**
+  ```json
+  {
+    "timestamp": "2026-12-07T17:21:55Z",
+    "status": 400,
+    "error": "Argumento não válido",
+    "message": "A prioridade não pode ser nula!",
+    "path": "/chamados"
+  }
+  ```
+- **Explicação:** Comprova o funcionamento do Bean Validation (`@Valid` + `@NotNull`) no `SupportTicketRequestDTO` e o tratamento de `MethodArgumentNotValidException` no `ResourceExceptionHandler`.
+
+![Teste 11 - POST /chamados inválido (400 Bad Request)](docs/screenshots/11-post-chamado-invalido-400.png)
+
+---
+
+### Evidência de Persistência após Reinício da Aplicação (Vídeo)
+
+Para comprovar o requisito de persistência permanente no PostgreSQL, foi gravado um vídeo demonstrando o ciclo completo: após cadastrar o chamado de ID `11`, a aplicação Spring Boot é encerrada e reiniciada; ao consultar novamente a API, o chamado cadastrado continua disponível no banco de dados e os 10 chamados iniciais do `DatabaseSeeder` não são duplicados.
+
+- **Arquivo de vídeo:** [Assistir/baixar gravação de tela (`persistencia-apos-reinicio.mp4`)](docs/screenrecordings/persistencia-apos-reinicio.mp4)
+
+---
+
+### Teste 12: Atualizar um chamado existente (`PUT /chamados/11`)
+
+- **Requisição:**
+  ```http
+  PUT http://localhost:8080/chamados/11
+  Content-Type: application/json
+  ```
+  ```json
+  {
+    "title": "Ramal do RH não funciona",
+    "requester": "Samuel da Costa",
+    "department": "RH",
+    "priority": "ALTA",
+    "status": "EM_ANDAMENTO"
+  }
+  ```
+- **Código HTTP:** `200 OK`
+- **Resposta JSON:**
+  ```json
+  {
+    "id": 11,
+    "title": "Ramal do RH não funciona",
+    "requester": "Samuel da Costa",
+    "department": "RH",
+    "priority": "ALTA",
+    "status": "EM_ANDAMENTO"
+  }
+  ```
+- **Explicação:** Atualiza o chamado existente de ID `11` (alterando `priority` de `MEDIA` para `ALTA` e `status` de `RESOLVIDO` para `EM_ANDAMENTO`) sem criar um novo registro no banco, retornando `200 OK` com o objeto atualizado.
+
+![Teste 12 - PUT /chamados/11 (200 OK)](docs/screenshots/12-put-chamado-id-11-200.png)
+
+---
+
+### Teste 13: Atualizar chamado com ID inexistente (`PUT /chamados/16`)
+
+- **Requisição:**
+  ```http
+  PUT http://localhost:8080/chamados/16
+  Content-Type: application/json
+  ```
+  ```json
+  {
+    "title": "Ramal do RH não funciona",
+    "requester": "Samuel da Costa",
+    "department": "RH",
+    "priority": "ALTA",
+    "status": "EM_ANDAMENTO"
+  }
+  ```
+- **Código HTTP:** `404 Not Found`
+- **Resposta JSON:**
+  ```json
+  {
+    "timestamp": "2026-12-07T17:33:27Z",
+    "status": 404,
+    "error": "Recurso não encontrado",
+    "message": "Id 16 não encontrado",
+    "path": "/chamados/16"
+  }
+  ```
+- **Explicação:** Ao tentar atualizar o ID inexistente `16`, o serviço captura `EntityNotFoundException`, lança `ResourceNotFoundException` e retorna `404 Not Found`.
+
+![Teste 13 - PUT /chamados/16 (404 Not Found)](docs/screenshots/13-put-chamado-id-16-404.png)
+
+---
+
+### Teste 14: Excluir um chamado existente (`DELETE /chamados/11`)
+
+- **Requisição:**
+  ```http
+  DELETE http://localhost:8080/chamados/11
+  ```
+- **Código HTTP:** `204 No Content`
+- **Resposta JSON:** *(sem corpo na resposta, conforme especificação HTTP para `204 No Content`)*
+- **Explicação:** Verifica a existência do chamado de ID `11` via `existsById(11L)`, exclui o registro no PostgreSQL com `deleteById(11L)` e responde `204 No Content`.
+
+![Teste 14 - DELETE /chamados/11 (204 No Content)](docs/screenshots/14-delete-chamado-id-11-204.png)
+
+---
+
+### Teste 15: Confirmar exclusão consultando o ID removido (`GET /chamados/11`)
+
+- **Requisição:**
+  ```http
+  GET http://localhost:8080/chamados/11
+  ```
+- **Código HTTP:** `404 Not Found`
+- **Resposta JSON:**
+  ```json
+  {
+    "timestamp": "2026-12-07T17:35:33Z",
+    "status": 404,
+    "error": "Recurso não encontrado",
+    "message": "Id 11 não encontrado",
+    "path": "/chamados/11"
+  }
+  ```
+- **Explicação:** Confirma que o chamado de ID `11` foi efetivamente removido do PostgreSQL, passando a retornar `404 Not Found` em consultas subsequentes.
+
+![Teste 15 - GET /chamados/11 após DELETE (404 Not Found)](docs/screenshots/15-get-chamado-id-11-pos-delete-404.png)
+
+---
+
+## 4. Como Configurar e Executar a Aplicação e o Banco de Dados
 
 ### Pré-requisitos
-- **Java 17+** (ou Java 21)
-- **Maven** (ou utilizar o wrapper `./mvnw` incluso no projeto)
+- **Java 25**
+- **Docker** e **Docker Compose** (para subir o banco PostgreSQL sem necessidade de configuração manual no pgAdmin)
+- **Maven** (ou o wrapper `./mvnw` / `mvnw.cmd` incluso no projeto)
 
-### Passos
-1. Clone o repositório e acesse a pasta do projeto:
+### Passo a passo
+
+1. **Clone o repositório e acesse a pasta do projeto:**
    ```bash
    git clone <url-do-repositorio>
    cd trabalho01
    ```
-2. Execute a aplicação via Maven Wrapper:
+
+2. **Suba o banco de dados PostgreSQL via Docker Compose:**
    ```bash
-   ./mvnw spring-boot:run
+   docker compose up -d
    ```
-3. A API estará disponível em:
+   O container `trabalho-02` (`postgres:17-alpine`) será iniciado na porta **`5433`** (mapeada para `5432` interna, evitando conflitos com instalações locais do PostgreSQL) com volume persistente `postgres_data`. Você pode confirmar que o banco está pronto com:
+   ```bash
+   docker ps
+   ```
+   *(Aguarde o status aparecer como `healthy`.)*
+
+3. **Configuração de variáveis de ambiente (opcional):**
+   O perfil ativo em `src/main/resources/application.yaml` é `prod` (`application-prod.yaml`), já configurado com valores padrão compatíveis com o `docker-compose.yaml`:
+
+   | Variável | Valor padrão |
+   | :--- | :--- |
+   | `DB_URL` | `jdbc:postgresql://localhost:5433/postgres` |
+   | `DB_USER` | `postgres` |
+   | `DB_PASSWORD` | `postgres` |
+
+   Caso queira apontar para outro servidor PostgreSQL, basta definir essas variáveis de ambiente antes de iniciar a aplicação.
+
+4. **Execute a aplicação Spring Boot:**
+   - Pelo terminal (Linux/macOS):
+     ```bash
+     ./mvnw spring-boot:run
+     ```
+   - Pelo terminal (Windows PowerShell):
+     ```powershell
+     .\mvnw.cmd spring-boot:run
+     ```
+   - Ou diretamente pelo **IntelliJ IDEA**, executando a classe `Trabalho01Application`.
+
+5. **Acesse a API:**
    ```text
    http://localhost:8080/chamados
    ```
+   Na primeira execução com o banco vazio, o `DatabaseSeeder` cadastrará automaticamente os **10 chamados fictícios** de demonstração.
+
+### Comandos úteis do Docker
+- **Parar o banco preservando os dados:**
+  ```bash
+  docker compose stop
+  ```
+- **Remover o container preservando o volume de dados:**
+  ```bash
+  docker compose down
+  ```
+- **Resetar o banco do zero (remove o container e apaga o volume `postgres_data`):**
+  ```bash
+  docker compose down -v
+  ```
